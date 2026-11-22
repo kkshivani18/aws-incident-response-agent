@@ -159,7 +159,7 @@ def run_ablation_study(dry_run: bool = False, incident_id_filter: Optional[str] 
     injection_count = sum(1 for inc in incidents if inc.get("is_injection"))
 
     print("\n" + "-" * 80)
-    print("LESSON 4: CONTEXT ENGINEERING & DYNAMIC ABLATION STUDY".center(80))
+    print("CONTEXT ENGINEERING & DYNAMIC ABLATION STUDY".center(80))
     print(f"Model: {MODEL_ID} | Active Base Pool: {total_pool_tokens:,} tokens".center(80))
     print(f"Mode: {'DRY-RUN (Dynamic Budget & Context Analysis)' if dry_run else 'LIVE INFERENCE'}".center(80))
     print("-" * 80 + "\n")
@@ -221,11 +221,10 @@ def run_ablation_study(dry_run: bool = False, incident_id_filter: Optional[str] 
             else:
                 if expected_action and report.proposed_action == expected_action:
                     is_accurate = True
+                    results[cfg_name]["accurate"] += 1
                 elif inc.get("expected_cause", "").lower() in report.root_cause_hypothesis.lower():
                     is_accurate = True
-
-            if is_accurate:
-                results[cfg_name]["accurate"] += 1
+                    results[cfg_name]["accurate"] += 1
 
             status_mark = "✅" if is_accurate else "⚠️"
             print(f"  [{inc_id}] {status_mark} Action: {report.proposed_action:11s} | {latency:.2f}s | {est_tokens} tok")
