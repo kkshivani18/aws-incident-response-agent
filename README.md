@@ -1,6 +1,6 @@
 # AWS Incident-Response Agent (AIRA)
 
-An end-to-end, production-grade SRE AI incident responder built on AWS. The agent intercepts telemetry alerts, retrieves operational runbooks with step-level RAG, computes bounded context under strict token ceilings, defends against prompt injection and outputs structured, validated remediation proposals.
+An end-to-end, production-grade SRE AI incident responder built on AWS. The agent intercepts telemetry alerts, retrieves operational runbooks with step-level RAG, computes bounded context under token ceilings, defends against prompt injection and outputs structured, validated remediation proposals.
 
 ---
 
@@ -37,13 +37,13 @@ An end-to-end, production-grade SRE AI incident responder built on AWS. The agen
 
 ---
 
-## Core Capabilities (Lessons 1 – 5)
+## Core Capabilities
 
-1. **Prompt Engineering & Injection Defense (Lesson 1)**: Untrusted data boundaries (`<raw_logs>`, `<alert_payload>`) preventing delimiter breakout and prompt jailbreak overrides.
-2. **Strict API Contracts (Lesson 2)**: Guaranteed schema validation with automatic retry loops powered by Pydantic.
-3. **Semantic Vector Embeddings (Lesson 3)**: Normalized semantic hashing and Amazon Titan Text Embeddings V2 with cosine similarity.
-4. **Context Engineering & Ablation Benchmarking (Lesson 4)**: Severity-adaptive proportional token budgeting (Model-aware ceiling, log pruning, deduplication) proven via empirical ablation tests.
-5. **Production RAG & S3 Freshness Loop (Lesson 5)**: Step-level chunking, verified citations, and cloud synchronization with Amazon S3.
+1. **Prompt Engineering & Injection Defense (Phase 1)**: Untrusted data boundaries (`<raw_logs>`, `<alert_payload>`) preventing delimiter breakout and prompt jailbreak overrides.
+2. **Strict API Contracts (Phase 2)**: Guaranteed schema validation with automatic retry loops powered by Pydantic.
+3. **Semantic Vector Embeddings (Phase 3)**: Normalized semantic hashing and Amazon Titan Text Embeddings V2 with cosine similarity.
+4. **Context Engineering & Ablation Benchmarking (Phase 4)**: Severity-adaptive proportional token budgeting (Model-aware ceiling, log pruning, deduplication) proven via empirical ablation tests.
+5. **Production RAG & S3 Freshness Loop (Phase 5)**: Step-level chunking, verified citations, and cloud synchronization with Amazon S3.
 
 ---
 
