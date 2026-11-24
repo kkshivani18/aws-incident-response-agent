@@ -1,6 +1,6 @@
-# Autonomous AI Incident-Response Agent (AIRA) on AWS
+# AWS Incident-Response Agent (AIRA)
 
-An end-to-end, production-grade SRE AI incident responder built on AWS (Amazon Bedrock, CloudWatch, S3, Terraform). The agent intercepts telemetry alerts, retrieves operational runbooks with step-level RAG, computes bounded context under strict token ceilings, defends against prompt injection, and outputs structured, validated remediation proposals.
+An end-to-end, production-grade SRE AI incident responder built on AWS. The agent intercepts telemetry alerts, retrieves operational runbooks with step-level RAG, computes bounded context under strict token ceilings, defends against prompt injection and outputs structured, validated remediation proposals.
 
 ---
 
