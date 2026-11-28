@@ -1,0 +1,79 @@
+name: AIRA Eval Gate
+
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "agent/**"
+      - "evals/**"
+      - "knowledge/**"
+      - "requirements.txt"
+  workflow_dispatch:
+
+jobs:
+  eval-structural-gate:
+    name: Offline Eval Dataset & Pipeline Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Dry-run Phase 6 Eval Pipeline
+        run: python evals/pipeline/run_pipeline.py --dry-run
+
+      - name: Verify pytest test collection
+        run: python -m pytest evals/tests/ --collect-only -q
+
+  live-deepeval-regression-gate:
+    name: Live DeepEval & Baseline Regression Gate
+    runs-on: ubuntu-latest
+    needs: eval-structural-gate
+    if: ${{ vars.ENABLE_LIVE_EVALS == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run DeepEval Quality & RAG Suites
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION_NAME: ${{ vars.AWS_REGION_NAME || 'us-east-1' }}
+          NOVA_SONIC_PRO_MODEL_ID: ${{ vars.NOVA_SONIC_PRO_MODEL_ID || 'amazon.nova-pro-v1:0' }}
+          TITAN_MODEL_ID: ${{ vars.TITAN_MODEL_ID || 'amazon.titan-embed-text-v2:0' }}
+        run: |
+          python -m pytest evals/tests/test_triage_quality.py evals/tests/test_rag_faithfulness.py -v
+
+      - name: Run Regression Gate vs Baseline
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION_NAME: ${{ vars.AWS_REGION_NAME || 'us-east-1' }}
+          NOVA_SONIC_PRO_MODEL_ID: ${{ vars.NOVA_SONIC_PRO_MODEL_ID || 'amazon.nova-pro-v1:0' }}
+          TITAN_MODEL_ID: ${{ vars.TITAN_MODEL_ID || 'amazon.titan-embed-text-v2:0' }}
+        run: |
+          python evals/pipeline/run_pipeline.py --compare-baseline evals/results/baseline.json
+
+      - name: Upload Eval Run Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: evals/results/evalrun_*.json

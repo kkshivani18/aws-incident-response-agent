@@ -26,6 +26,7 @@ __pycache__/
 
 # Logs and generated local output
 *.log
+evals/results/evalrun_*.json
 
 # env vars
 .env

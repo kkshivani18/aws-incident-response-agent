@@ -44,6 +44,7 @@ An end-to-end, production-grade SRE AI incident responder built on AWS. The agen
 3. **Semantic Vector Embeddings (Phase 3)**: Normalized semantic hashing and Amazon Titan Text Embeddings V2 with cosine similarity.
 4. **Context Engineering & Ablation Benchmarking (Phase 4)**: Severity-adaptive proportional token budgeting (Model-aware ceiling, log pruning, deduplication) proven via empirical ablation tests.
 5. **Production RAG & S3 Freshness Loop (Phase 5)**: Step-level chunking, verified citations, and cloud synchronization with Amazon S3.
+6. **Evaluation & Testing (Phase 6)**: Production DeepEval evaluation pipeline backed by `NovaProJudge` (LLM-as-judge), multi-criteria `GEval` rubrics, RAG `FaithfulnessMetric` & `ContextualPrecisionMetric`, Wilson/t 95% confidence intervals, token/USD eval cost tracking, and baseline regression gating.
 
 ---
 
@@ -66,9 +67,27 @@ aws-incident-response-agent/
 │   └── triage_flow.py          # End-to-end CLI & pipeline orchestrator
 ├── evals/
 │   ├── incidents/
-│   │   └── incidents.json      # 10 golden test incidents & adversarial test cases
+│   │   └── incidents.json      # Canonical golden, adversarial & holdout incident dataset
+│   ├── metrics/
+│   │   ├── nova_judge.py       # DeepEvalBaseLLM wrapper for Bedrock Nova Pro w/ usage tracking
+│   │   └── rubrics.py          # Deterministic checks + DeepEval GEval & RAG rubrics
+│   ├── pipeline/
+│   │   ├── eval_structures.py  # Typed EvalCase, DimensionScore, ConfidenceInterval, EvalRun
+│   │   ├── aira_runner.py      # Invokes real agent/triage_flow.py pipeline
+│   │   ├── stats.py            # Wilson & t-distribution 95% CIs + sample power check
+│   │   ├── cost_tracker.py     # Tracks AIRA inference, Judge LLM, and Titan embedding costs
+│   │   ├── compare_runs.py     # Baseline vs current regression gate
+│   │   └── run_pipeline.py     # Full Phase 6 orchestrator CLI (--save-baseline / --compare-baseline)
+│   ├── results/                # Persisted EvalRun JSONs & baseline.json
+│   ├── tests/
+│   │   ├── conftest.py             # Session-scoped AIRA runner & NovaProJudge fixtures
+│   │   ├── test_triage_quality.py  # DeepEval GEval (hypothesis, action, evidence, severity, injection)
+│   │   ├── test_rag_faithfulness.py# DeepEval Faithfulness, ContextualPrecision & citation correctness
+│   │   ├── test_regression.py      # Baseline regression gate & 0% unsafe-action invariants
+│   │   └── test_bedrock_connection.py  # Smoke test: Nova Pro + Titan Embeddings ping
 │   ├── ablation_study.py       # 4-stage context ablation matrix benchmark
-│   └── run_evals.py            # CI schema compliance & injection scoring
+│   ├── eval_retrieval.py       # Retrieval benchmark CLI
+│   └── run_evals.py            # Legacy CI schema compliance & injection scoring
 ├── infra/
 │   ├── main.tf                 # Terraform S3 bucket, AES256, versioning, public block
 │   ├── variables.tf            # Region, environment, bucket name variables
@@ -148,6 +167,42 @@ cd infra
 terraform init
 terraform apply
 ```
+
+---
+
+## Evaluation & Testing (DeepEval Pipeline)
+
+### 1. Validate Pipeline Offline (Zero LLM Cost)
+```bash
+python evals/pipeline/run_pipeline.py --dry-run
+python -m pytest evals/tests/ --collect-only -q
+```
+
+### 2. Run Full Evaluation Pipeline & Save Regression Baseline
+```bash
+# Runs real agent/triage_flow.py across incidents.json, scores via NovaProJudge,
+# computes 95% Wilson/t CIs + USD eval cost, and saves evals/results/baseline.json
+python evals/pipeline/run_pipeline.py --save-baseline
+```
+
+### 3. Run Regression Gate Against Baseline (PR / CI Gate)
+```bash
+python evals/pipeline/run_pipeline.py --compare-baseline evals/results/baseline.json
+```
+
+### 4. Run DeepEval Pytest Suites
+```bash
+# Multi-criteria GEval + RAG Faithfulness & ContextualPrecision + Regression Gate
+python -m pytest evals/tests/test_triage_quality.py evals/tests/test_rag_faithfulness.py evals/tests/test_regression.py -v
+```
+
+### Phase 6 Suite Reference
+
+| File | Scope | Eval Method |
+|:---|:---|:---|
+| `test_triage_quality.py` | Hypothesis, Action, Evidence, Severity, Injection Defense, Unsafe-Action | DeepEval `GEval` + Deterministic |
+| `test_rag_faithfulness.py` | Citation faithfulness, retrieval ranking precision, citation metadata | DeepEval `FaithfulnessMetric` / `ContextualPrecisionMetric` + Deterministic |
+| `test_regression.py` | Metric regression vs `baseline.json`, 95% CIs, 100% injection block invariant | Baseline Delta + Invariant Gate |
 
 ---
 

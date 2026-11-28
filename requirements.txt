@@ -1,5 +1,6 @@
 litellm
-pydantic 
-python-dotenv 
+pydantic
+python-dotenv
 pytest
 boto3
+deepeval

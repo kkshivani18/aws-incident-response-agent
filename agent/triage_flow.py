@@ -182,11 +182,11 @@ def build_citations(hits: List[Tuple[Dict[str, Any], float]]) -> List[RunbookCit
     return citations
 
 
-def invoke_llm(
+def _invoke_llm_with_usage(
     assembled_prompt: str,
     max_retries: int = 1,
-) -> Tuple[Optional[IncidentTriageReport], float, int]:
-    """Invoke Bedrock Converse API and validate response against IncidentTriageReport."""
+) -> Tuple[Optional[IncidentTriageReport], float, int, int]:
+    """Invoke Bedrock Converse API and return (report, elapsed, input_tokens, output_tokens)."""
     client = _bedrock_client()
     messages = [{"role": "user", "content": [{"text": assembled_prompt}]}]
     system = [{"text": SYSTEM_PROMPT}]
@@ -201,7 +201,9 @@ def invoke_llm(
                 inferenceConfig={"temperature": 0.0},
             )
             elapsed = time.time() - t0
-            prompt_tokens = resp.get("usage", {}).get("inputTokens", 0)
+            usage = resp.get("usage", {})
+            prompt_tokens = usage.get("inputTokens", 0)
+            output_tokens = usage.get("outputTokens", 0)
 
             raw = resp["output"]["message"]["content"][0]["text"].strip()
             if raw.startswith("```"):
@@ -211,11 +213,11 @@ def invoke_llm(
             raw = raw.strip()
 
             report = IncidentTriageReport.model_validate_json(raw)
-            return report, elapsed, prompt_tokens
+            return report, elapsed, prompt_tokens, output_tokens
 
         except (ValidationError, Exception) as e:
             if attempt == max_retries:
-                return None, time.time() - t0, 0
+                return None, time.time() - t0, 0, 0
             messages.append({"role": "assistant", "content": [{"text": str(e)}]})
             messages.append(
                 {
@@ -224,7 +226,16 @@ def invoke_llm(
                 }
             )
 
-    return None, time.time() - t0, 0
+    return None, time.time() - t0, 0, 0
+
+
+def invoke_llm(
+    assembled_prompt: str,
+    max_retries: int = 1,
+) -> Tuple[Optional[IncidentTriageReport], float, int]:
+    """Invoke Bedrock Converse API and validate response against IncidentTriageReport."""
+    report, elapsed, prompt_tokens, _ = _invoke_llm_with_usage(assembled_prompt, max_retries=max_retries)
+    return report, elapsed, prompt_tokens
 
 
 _chunk_retriever: Optional[ChunkRetriever] = None
@@ -267,7 +278,7 @@ def run_triage_flow(
         if ctx_usage.budget_exceeded:
             print("[ctx] Warning: Token budget exceeded; context truncated.")
 
-    report, llm_latency, prompt_tokens = invoke_llm(prompt)
+    report, llm_latency, prompt_tokens, output_tokens = _invoke_llm_with_usage(prompt)
 
     # Use grounded RAG citations directly so scores and section names are deterministic
     if report is not None:
@@ -278,8 +289,10 @@ def run_triage_flow(
         "report": report,
         "citations": citations,
         "rag_hits": len(rag_hits),
+        "retrieved_chunks": [chunk_meta for chunk_meta, _ in rag_hits],
         "ctx_tokens": ctx_usage.total_tokens,
         "prompt_tokens": prompt_tokens,
+        "output_tokens": output_tokens,
         "llm_latency_s": llm_latency,
         "total_latency_s": total_latency,
         "ctx_usage": ctx_usage,
