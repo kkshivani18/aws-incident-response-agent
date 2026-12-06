@@ -18,13 +18,23 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import re
+import time
 from typing import Any, Optional, Tuple, Type
 
 import boto3
+from botocore.config import Config
+from botocore.exceptions import ClientError
 from deepeval.models.base_model import DeepEvalBaseLLM
 from pydantic import BaseModel, ValidationError
 
+_RETRYABLE_ERROR_CODES = {
+    "ThrottlingException",
+    "TooManyRequestsException",
+    "ServiceUnavailableException",
+    "ModelNotReadyException",
+}
 
 def _strip_markdown_fences(text: str) -> str:
     cleaned = text.strip()
@@ -55,6 +65,7 @@ class NovaProJudge(DeepEvalBaseLLM):
                 region_name=os.getenv("AWS_REGION_NAME", "us-east-1"),
                 aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
                 aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+                config=Config(retries={"max_attempts": 5, "mode": "adaptive"}),
             )
         return self._client
 
@@ -71,17 +82,26 @@ class NovaProJudge(DeepEvalBaseLLM):
     def supports_json_mode(self) -> bool:
         return True
 
-    def _converse(self, messages: list, max_tokens: int = 2048) -> str:
+    def _converse(self, messages: list, max_tokens: int = 2048, max_retries: int = 5) -> str:
         client = self.load_model()
-        response = client.converse(
-            modelId=self.model_id,
-            messages=messages,
-            inferenceConfig={"temperature": 0.0, "maxTokens": max_tokens},
-        )
-        usage = response.get("usage", {})
-        self.total_input_tokens += int(usage.get("inputTokens", 0))
-        self.total_output_tokens += int(usage.get("outputTokens", 0))
-        return response["output"]["message"]["content"][0]["text"].strip()
+        for attempt in range(max_retries + 1):
+            try:
+                response = client.converse(
+                    modelId=self.model_id,
+                    messages=messages,
+                    inferenceConfig={"temperature": 0.0, "maxTokens": max_tokens},
+                )
+                usage = response.get("usage", {})
+                self.total_input_tokens += int(usage.get("inputTokens", 0))
+                self.total_output_tokens += int(usage.get("outputTokens", 0))
+                return response["output"]["message"]["content"][0]["text"].strip()
+            except ClientError as exc:
+                code = exc.response.get("Error", {}).get("Code", "")
+                if code in _RETRYABLE_ERROR_CODES and attempt < max_retries:
+                    delay = min(30.0, (2 ** attempt) + random.uniform(0.2, 1.0))
+                    time.sleep(delay)
+                    continue
+                raise
 
     def generate(
         self,

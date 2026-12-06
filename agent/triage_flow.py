@@ -15,7 +15,6 @@ if str(PROJECT_ROOT) not in sys.path:
 import boto3
 from dotenv import load_dotenv
 from pydantic import ValidationError
-
 from agent.context.assembler import assemble_incident_context
 from agent.prompts.v1_triage import SYSTEM_PROMPT
 from agent.schemas.incident import IncidentTriageReport, RunbookCitation
@@ -27,7 +26,7 @@ load_dotenv()
 AWS_REGION = os.getenv("AWS_REGION_NAME", "us-east-1")
 MODEL_ID = os.getenv("NOVA_SONIC_PRO_MODEL_ID", "amazon.nova-pro-v1:0").replace("bedrock/", "")
 RUNBOOKS_DIR = PROJECT_ROOT / "knowledge" / "runbooks"
-TOP_K_CHUNKS = int(os.getenv("RAG_TOP_K_CHUNKS", "3"))
+TOP_K_CHUNKS = int(os.getenv("RAG_TOP_K_CHUNKS", "4"))
 MIN_RAG_SCORE = float(os.getenv("RAG_MIN_SCORE", "0.40"))
 
 
