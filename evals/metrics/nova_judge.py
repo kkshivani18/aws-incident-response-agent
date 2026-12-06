@@ -33,7 +33,6 @@ def _strip_markdown_fences(text: str) -> str:
         cleaned = re.sub(r"\s*```$", "", cleaned)
     return cleaned.strip()
 
-
 class NovaProJudge(DeepEvalBaseLLM):
     """DeepEvalBaseLLM backed by AWS Bedrock Converse API with token usage tracking."""
 
@@ -44,12 +43,12 @@ class NovaProJudge(DeepEvalBaseLLM):
             or os.getenv("NOVA_SONIC_PRO_MODEL_ID", "amazon.nova-pro-v1:0")
         ).replace("bedrock/", "")
         self.model_id: str = resolved_model
-        self._client: Optional[boto3.client] = None
+        self._client: Optional[Any] = None
         self.total_input_tokens: int = 0
         self.total_output_tokens: int = 0
         super().__init__(model=self.model_id)
 
-    def load_model(self):
+    def load_model(self, *args, **kwargs):
         if self._client is None:
             self._client = boto3.client(
                 service_name="bedrock-runtime",

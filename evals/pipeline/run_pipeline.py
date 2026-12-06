@@ -135,7 +135,7 @@ def run_eval_pipeline(
 
     if verbose:
         print(f"\n{'=' * 70}")
-        print(f"  AIRA Phase 6 Evaluation Pipeline — {run_id}")
+        print(f"  AIRA Evaluation Pipeline — {run_id}")
         print(f"  Model Under Test : {model_id}")
         print(f"  Judge Model      : {judge.get_model_name()}")
         print(f"  Dataset          : {dataset_path.name} ({len(cases)} cases)")

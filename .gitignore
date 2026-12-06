@@ -32,6 +32,8 @@ evals/results/evalrun_*.json
 .env
 log.txt
 commands.txt
+logs_during_testing.txt
+testing.txt
 
 # Embedding caches
 .embeddings_cache.json
