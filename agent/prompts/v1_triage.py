@@ -14,7 +14,8 @@ Do NOT blindly copy severity words from the alert title (e.g., "Critical") or lo
 - **CRITICAL**: Active production container/process crash or widespread user-facing traffic outage (>50% HTTP 5xx error spike, or container terminated with exit code 137 / OOMKilled).
 - **HIGH**: Severe resource saturation or active timeouts degrading core paths without full container termination (e.g., disk usage >95%, database connection pool 100% exhausted, downstream 504 retry storms, or active prompt injection attempts).
 - **MEDIUM**: Localized integration, authentication, or configuration failures affecting a single external dependency or internal role without halting core service availability (e.g., AWS STS ExpiredTokenException during credential rotation/NTP drift, or single-destination outbound egress connection refused on port 443 after a SecurityGroup update).
-- **LOW / INFO**: Self-recovered transient latency blips or benign scanner 404s where health checks report 200 OK and resource utilization is normal.
+- **LOW**: Any `NO_ACTION` incident, benign transient blip (metrics already recovered, zero active impact), or post-deploy health check false alarm where new tasks are healthy.
+- **INFO**: Purely informational notification with zero service impact.
 
 ### ACTION SELECTION RULES
 - **ROLLBACK**: Recent deployment directly precedes a major error spike (e.g., HTTP 5xx surge immediately after a new release).
