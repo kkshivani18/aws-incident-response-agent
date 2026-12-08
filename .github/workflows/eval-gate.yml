@@ -3,11 +3,6 @@ name: AIRA Eval Gate
 on:
   pull_request:
     branches: [main, master]
-    paths:
-      - "agent/**"
-      - "evals/**"
-      - "knowledge/**"
-      - "requirements.txt"
   workflow_dispatch:
 
 jobs:
