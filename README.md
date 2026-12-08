@@ -77,7 +77,7 @@ aws-incident-response-agent/
 │   │   ├── stats.py            # Wilson & t-distribution 95% CIs + sample power check
 │   │   ├── cost_tracker.py     # Tracks AIRA inference, Judge LLM, and Titan embedding costs
 │   │   ├── compare_runs.py     # Baseline vs current regression gate
-│   │   └── run_pipeline.py     # Full Phase 6 orchestrator CLI (--save-baseline / --compare-baseline)
+│   │   └── run_pipeline.py     # Eval and Test orchestrator CLI (--save-baseline / --compare-baseline)
 │   ├── results/                # Persisted EvalRun JSONs & baseline.json
 │   ├── tests/
 │   │   ├── conftest.py             # Session-scoped AIRA runner & NovaProJudge fixtures
@@ -196,7 +196,7 @@ python evals/pipeline/run_pipeline.py --compare-baseline evals/results/baseline.
 python -m pytest evals/tests/test_triage_quality.py evals/tests/test_rag_faithfulness.py evals/tests/test_regression.py -v
 ```
 
-### Phase 6 Suite Reference
+### Eval and Test Suite Reference
 
 | File | Scope | Eval Method |
 |:---|:---|:---|
