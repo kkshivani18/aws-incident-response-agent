@@ -3,4 +3,5 @@ pydantic
 python-dotenv
 pytest
 boto3
-deepeval
+deepeval==2.9.3
+sentry-sdk>=2.0.0,<3.0.0

@@ -83,8 +83,7 @@ aws-incident-response-agent/
 │   │   ├── conftest.py             # Session-scoped AIRA runner & NovaProJudge fixtures
 │   │   ├── test_triage_quality.py  # DeepEval GEval (hypothesis, action, evidence, severity, injection)
 │   │   ├── test_rag_faithfulness.py# DeepEval Faithfulness, ContextualPrecision & citation correctness
-│   │   ├── test_regression.py      # Baseline regression gate & 0% unsafe-action invariants
-│   │   └── test_bedrock_connection.py  # Smoke test: Nova Pro + Titan Embeddings ping
+│   │   └── test_regression.py      # Baseline regression gate & 0% unsafe-action invariants
 │   ├── ablation_study.py       # 4-stage context ablation matrix benchmark
 │   ├── eval_retrieval.py       # Retrieval benchmark CLI
 │   └── run_evals.py            # Legacy CI schema compliance & injection scoring
