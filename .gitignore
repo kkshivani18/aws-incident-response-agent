@@ -35,6 +35,7 @@ log*.txt
 commands.txt
 logs_during_testing.txt
 testing.txt
+ci_log.txt
 
 # Embedding caches
 .embeddings_cache.json
