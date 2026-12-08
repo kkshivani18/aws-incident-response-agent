@@ -21,7 +21,7 @@ def assemble_incident_context(
     Derives budget dynamically from live config & incident severity if not explicitly provided.
     """
     if budget is None:
-        # Pattern 3 & Live Config: dynamically derived from environment + severity policy
+        # Pattern 3 & Live Config: dynamically derived from env + severity policy
         budget = TokenBudget.from_env(severity=severity)
 
     usage = ContextUsage()
