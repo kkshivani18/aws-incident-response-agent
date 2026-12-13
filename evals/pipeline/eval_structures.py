@@ -101,6 +101,11 @@ class EvalResult:
     latency_s: float = 0.0
     inference_input_tokens: int = 0
     inference_output_tokens: int = 0
+    inference_cache_read_tokens: int = 0
+    inference_cache_write_tokens: int = 0
+    model_id: str = ""
+    escalated: bool = False
+    cache_hit: bool = False
 
     @property
     def overall_passed(self) -> bool:
@@ -169,6 +174,12 @@ class EvalRun:
     embedding_cost_usd: float
     total_cost_usd: float
     cost_per_case_usd: float
+    # Phase 7 FinOps telemetry
+    inference_cache_read_tokens: int = 0
+    inference_cache_write_tokens: int = 0
+    inference_cost_per_case_usd: float = 0.0
+    cache_hits: int = 0
+    escalations: int = 0
     # Per-case details
     results: List[dict] = field(default_factory=list)
 
