@@ -6,9 +6,28 @@ on:
   workflow_dispatch:
 
 jobs:
+  detect-changes:
+    name: Detect Code or Eval Changes
+    runs-on: ubuntu-latest
+    outputs:
+      run_evals: ${{ steps.filter.outputs.eval_relevant }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            eval_relevant:
+              - 'agent/**'
+              - 'evals/**'
+              - 'knowledge/**'
+              - 'requirements.txt'
+
   eval-structural-gate:
     name: Offline Eval Dataset & Pipeline Check
     runs-on: ubuntu-latest
+    needs: detect-changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.run_evals == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -22,7 +41,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Dry-run Phase 6 Eval Pipeline
+      - name: Dry-run Eval Pipeline
         run: python evals/pipeline/run_pipeline.py --dry-run
 
       - name: Verify pytest test collection
@@ -31,8 +50,8 @@ jobs:
   live-deepeval-regression-gate:
     name: Live DeepEval & Baseline Regression Gate
     runs-on: ubuntu-latest
-    needs: eval-structural-gate
-    if: ${{ vars.ENABLE_LIVE_EVALS == 'true' }}
+    needs: [detect-changes, eval-structural-gate]
+    if: ${{ (github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.run_evals == 'true') && vars.ENABLE_LIVE_EVALS == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
