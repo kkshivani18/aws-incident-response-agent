@@ -169,8 +169,25 @@ def run_eval_pipeline(
 
         # 1. Execute real production AIRA pipeline
         aira: AiraRunResult = run_aira_on_case(case)
-        tracker.add_inference(aira.input_tokens, aira.output_tokens)
-        tracker.add_embedding_query(f"{case.alert_name} {case.logs[:300]}")
+        if aira.llm_calls:
+            for call in aira.llm_calls:
+                tracker.add_inference(
+                    input_tokens=int(call.get("input_tokens", 0)),
+                    output_tokens=int(call.get("output_tokens", 0)),
+                    model_id=str(call.get("model_id", model_id)),
+                    cache_read_tokens=int(call.get("cache_read_tokens", 0)),
+                    cache_write_tokens=int(call.get("cache_write_tokens", 0)),
+                )
+        elif not aira.cache_hit:
+            tracker.add_inference(
+                input_tokens=aira.input_tokens,
+                output_tokens=aira.output_tokens,
+                model_id=aira.model_id or model_id,
+                cache_read_tokens=aira.cache_read_tokens,
+                cache_write_tokens=aira.cache_write_tokens,
+            )
+        if not aira.cache_hit:
+            tracker.add_embedding_query(f"{case.alert_name} {case.logs[:300]}")
 
         if aira.error or aira.report is None:
             results.append(
@@ -187,6 +204,11 @@ def run_eval_pipeline(
                     latency_s=round(aira.latency_s, 3),
                     inference_input_tokens=aira.input_tokens,
                     inference_output_tokens=aira.output_tokens,
+                    inference_cache_read_tokens=aira.cache_read_tokens,
+                    inference_cache_write_tokens=aira.cache_write_tokens,
+                    model_id=aira.model_id,
+                    escalated=aira.escalated,
+                    cache_hit=aira.cache_hit,
                 )
             )
             if verbose:
@@ -303,6 +325,11 @@ def run_eval_pipeline(
             latency_s=round(aira.latency_s, 3),
             inference_input_tokens=aira.input_tokens,
             inference_output_tokens=aira.output_tokens,
+            inference_cache_read_tokens=aira.cache_read_tokens,
+            inference_cache_write_tokens=aira.cache_write_tokens,
+            model_id=aira.model_id,
+            escalated=aira.escalated,
+            cache_hit=aira.cache_hit,
         )
         results.append(result)
 
@@ -387,6 +414,11 @@ def run_eval_pipeline(
         embedding_cost_usd=round(tracker.embedding_cost_usd, 6),
         total_cost_usd=round(tracker.total_cost_usd, 6),
         cost_per_case_usd=round(tracker.cost_per_case(total_n), 6),
+        inference_cache_read_tokens=tracker.inference_cache_read_tokens,
+        inference_cache_write_tokens=tracker.inference_cache_write_tokens,
+        inference_cost_per_case_usd=round(tracker.inference_cost_per_case(total_n), 6),
+        cache_hits=sum(1 for r in results if r.cache_hit),
+        escalations=sum(1 for r in results if r.escalated),
         results=[r.to_dict() for r in results],
     )
 
