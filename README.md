@@ -9,7 +9,7 @@ context control, RAG, evaluation, FinOps controls, and production guardrails.
 
 ## Implemented Capabilities
 
-### Prompt Engineering and Injection Defense
+### Phase 1 - Prompt Engineering and Injection Defense
 - Bound incident data inside explicit prompt sections.
 - Detect prompt-injection indicators in alerts and logs.
 - Keep operational instructions separate from untrusted telemetry.
