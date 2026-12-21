@@ -32,6 +32,13 @@ from agent.tools.remediation import (
 
 DATASET_PATH = PROJECT_ROOT / "evals" / "incidents" / "incidents.json"
 IAM_TF_PATH = PROJECT_ROOT / "infra" / "iam.tf"
+TEST_APPROVED_SERVICES = ("checkout-service", "auth-service", "inventory-service")
+
+
+@pytest.fixture(autouse=True)
+def _configure_test_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AIRA_APPROVED_SERVICES", ",".join(TEST_APPROVED_SERVICES))
+    monkeypatch.delenv("AIRA_ALLOW_ALL_TAGGED_SERVICES", raising=False)
 
 
 def _make_report(**overrides: Any) -> IncidentTriageReport:
@@ -399,3 +406,6 @@ def test_iam_tf_enforces_least_privilege_readonly_triage_role() -> None:
     assert "agent_triage_readonly" in tf_text
     assert "agent_remediation_gated" in tf_text
     assert '"ExplicitDenyMutatingAndIAMActions"' in tf_text
+    assert 'Service = "lambda.amazonaws.com"' in tf_text
+    assert 'aws:ResourceTag/${var.managed_tag_key}' in tf_text
+    assert ":root" not in tf_text

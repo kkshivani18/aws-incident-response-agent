@@ -45,6 +45,7 @@ ci_log.txt
 .terraform/
 **/.terraform/*
 .terraform.lock.hcl
+infra/.build/
 
 # Terraform state files
 *.tfstate
@@ -74,3 +75,5 @@ terraform.rc
 # Ignore provider binaries/plugins
 terraform-provider-*
 
+# pdfs to refer
+aws incident response project (updated).pdf

@@ -18,6 +18,6 @@ resource "aws_secretsmanager_secret_version" "aira_runtime" {
   secret_string = jsonencode({
     NOVA_SONIC_PRO_MODEL_ID = "amazon.nova-pro-v1:0"
     TITAN_MODEL_ID          = "amazon.titan-embed-text-v2:0"
-    S3_RUNBOOKS_BUCKET      = var.bucket_name
+    S3_RUNBOOKS_BUCKET      = local.bucket_name
   })
 }

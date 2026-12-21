@@ -39,6 +39,7 @@ def test_agent_health_endpoint() -> None:
 
 def test_agent_triage_and_approval_flow(monkeypatch) -> None:
     monkeypatch.setenv("AIRA_MOCK_AWS", "true")
+    monkeypatch.setenv("AIRA_ALLOW_ALL_TAGGED_SERVICES", "true")
     client = TestClient(agent_app)
     with patch("agent.graph.run_triage_flow", return_value={"report": _mock_triage_report("SCALE_UP")}):
         resp = client.post(
