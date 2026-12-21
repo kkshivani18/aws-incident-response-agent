@@ -5,3 +5,5 @@ pytest
 boto3
 deepeval==2.9.3
 sentry-sdk>=2.0.0,<3.0.0
+fastapi>=0.115.0
+uvicorn>=0.30.0

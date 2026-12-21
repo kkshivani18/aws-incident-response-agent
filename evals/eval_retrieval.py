@@ -18,7 +18,7 @@ def run_retrieval_eval():
         incidents = json.load(f)
 
     print("\n" + "=" * 86)
-    print("  Lesson 3: Evaluating Runbook Vector Retrieval (RAG)")
+    print("  Evaluating Runbook Vector Retrieval (RAG)")
     print("  Embedding Model: Amazon Titan Embeddings V2 (Bedrock)")
     print("=" * 86 + "\n")
     print(f"Indexing runbooks from: {runbooks_dir}...")
@@ -74,7 +74,7 @@ def run_retrieval_eval():
     print("\n--------------- Retrieval Benchmark Summary -----------------")
     print(f"• Actionable Incidents Precision: {actionable_passed}/{actionable_total} ({actionable_acc:.1f}%)")
     print(f"• Overall Vector Accuracy:        {actionable_passed + noise_rejected}/{len(incidents)} ({total_acc:.1f}%)")
-    print(f"• Lesson 3 Definition of Done:    {'PASSED' if actionable_acc == 100 else 'NEEDS RETRIEVAL TUNING'}")
+    print(f"• Definition of Done:    {'PASSED' if actionable_acc == 100 else 'NEEDS RETRIEVAL TUNING'}")
     print("---------------------------------------------------------------\n")
 
 if __name__ == "__main__":
