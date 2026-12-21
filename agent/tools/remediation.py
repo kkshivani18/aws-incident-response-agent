@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass, field
@@ -20,31 +21,18 @@ ALLOW_LISTED_ACTIONS: FrozenSet[str] = frozenset(
 MUTATING_ACTIONS: FrozenSet[str] = frozenset({"ROLLBACK", "SCALE_UP", "RESTART"})
 NON_MUTATING_ACTIONS: FrozenSet[str] = frozenset({"INVESTIGATE", "NO_ACTION"})
 
-# Approved service targets matching the AIRA microservices & golden dataset
-DEFAULT_APPROVED_SERVICES: FrozenSet[str] = frozenset(
-    {
-        "checkout-service",
-        "auth-service",
-        "inventory-service",
-        "web-frontend",
-        "payment-service",
-        "orders-api",
-        "orders api",
-        "batch-worker",
-        "batch worker",
-        "paymentcontroller",
-        "hikaripool-1",
-        "hikaripool-2",
-        "checkout",
-        "authentication",
-        "iam / sts",
-        "filesystem / logging",
-        "securitygroup sg-019",
-    }
-)
-
 _UNSAFE_TARGET_RE = re.compile(r"[;|&$`><\n\r*]|(\.\.)|\b(aws|kubectl|bash|sh|rm|curl|wget)\b", re.IGNORECASE)
 _SAFE_TARGET_CHARS_RE = re.compile(r"^[a-zA-Z0-9._/\- ]+$")
+
+
+def parse_approved_services_env(raw: Optional[str] = None) -> FrozenSet[str]:
+    """Parse comma-separated service allow-list from `AIRA_APPROVED_SERVICES`."""
+    value = os.getenv("AIRA_APPROVED_SERVICES", "") if raw is None else raw
+    return frozenset(item.strip().lower() for item in value.split(",") if item.strip())
+
+
+def _is_truthy_env(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes"}
 
 
 class PolicyViolationError(ValueError):
@@ -63,7 +51,7 @@ class RemediationResult:
     mutated: bool
     action: str
     target_service: str
-    mode: str  # "mock" | "aws" | "noop"
+    mode: str  # "mock" | "lambda" | "noop"
     status: str
     details: Dict[str, Any] = field(default_factory=dict)
     timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -71,17 +59,39 @@ class RemediationResult:
 
 class RemediationPolicy:
     """
-    Validates proposed remediation actions and targets against a strict allow-list.
-    Rejects arbitrary shell/CLI commands, unapproved AWS targets, and unsafe scaling bounds.
+    Validates proposed remediation actions and targets dynamically without hardcoded services.
+
+    Target allow-list resolution order:
+    1. Explicit `approved_services` argument passed by caller.
+    2. `AIRA_APPROVED_SERVICES` env var (comma-separated service names).
+    3. `AIRA_ALLOW_ALL_TAGGED_SERVICES=true` — accepts any syntactically valid service name;
+       real opt-in enforcement happens via AWS IAM tag condition (`aws:ResourceTag/<key>=<value>`)
+       and live tag verification inside the isolated remediation Lambda.
+    4. Otherwise fail-closed (empty allow-list; mutating actions blocked until configured).
     """
 
     def __init__(
         self,
         approved_services: Optional[Iterable[str]] = None,
         max_scale_factor: int = 2,
+        allow_all_tagged_services: Optional[bool] = None,
     ) -> None:
-        raw_services = approved_services if approved_services is not None else DEFAULT_APPROVED_SERVICES
-        self.approved_services: FrozenSet[str] = frozenset(s.strip().lower() for s in raw_services if s and s.strip())
+        if approved_services is not None:
+            self.approved_services: FrozenSet[str] = frozenset(
+                s.strip().lower() for s in approved_services if s and s.strip()
+            )
+            self.allow_all_tagged_services = False
+        else:
+            env_services = parse_approved_services_env()
+            if env_services:
+                self.approved_services = env_services
+                self.allow_all_tagged_services = False
+            elif allow_all_tagged_services is not None:
+                self.approved_services = frozenset()
+                self.allow_all_tagged_services = allow_all_tagged_services
+            else:
+                self.approved_services = frozenset()
+                self.allow_all_tagged_services = _is_truthy_env("AIRA_ALLOW_ALL_TAGGED_SERVICES")
         self.max_scale_factor = max(2, int(max_scale_factor))
 
     def validate_action(self, action: str) -> str:
@@ -100,10 +110,16 @@ class RemediationPolicy:
             raise PolicyViolationError(
                 f"Target service '{target_service}' contains disallowed characters or command tokens."
             )
-        if require_approved_for_mutation and cleaned.lower() not in self.approved_services:
-            raise PolicyViolationError(
-                f"Target service '{target_service}' is not in the approved remediation target allow-list."
-            )
+        if require_approved_for_mutation and not self.allow_all_tagged_services:
+            if not self.approved_services:
+                raise PolicyViolationError(
+                    "No remediation services configured. Set AIRA_APPROVED_SERVICES or "
+                    "AIRA_ALLOW_ALL_TAGGED_SERVICES=true (with tag-scoped IAM enforcement)."
+                )
+            if cleaned.lower() not in self.approved_services:
+                raise PolicyViolationError(
+                    f"Target service '{target_service}' is not in the approved remediation target allow-list."
+                )
         return cleaned
 
     def validate(
@@ -145,8 +161,8 @@ class RemediationPolicy:
 
 class RemediationExecutor:
     """
-    Executes strictly allow-listed remediation actions.
-
+    Executes strictly allow-listed remediation actions. In live mode, this class NEVER calls `ecs:UpdateService` directly from the triage agent container. 
+    Instead, it invokes the dedicated, tag-scoped remediation Lambda running under `agent_remediation_gated`.
     Pre-execution invariants enforced in code:
     - Action and target must pass RemediationPolicy.
     - Mutating actions (ROLLBACK, SCALE_UP, RESTART) NEVER execute without an explicit
@@ -160,6 +176,7 @@ class RemediationExecutor:
         mock_mode: Optional[bool] = None,
         ecs_cluster: Optional[str] = None,
         region_name: Optional[str] = None,
+        remediation_lambda_arn: Optional[str] = None,
         client_factory: Optional[Callable[[str], Any]] = None,
     ) -> None:
         self.policy = policy or RemediationPolicy()
@@ -167,21 +184,30 @@ class RemediationExecutor:
             env_mode = os.getenv("AIRA_REMEDIATION_MODE", "mock").strip().lower()
             mock_mode = env_mode != "live"
         self.mock_mode = mock_mode
-        self.ecs_cluster = ecs_cluster or os.getenv("ECS_CLUSTER_NAME", "aira-prod-cluster")
-        self.region_name = region_name or os.getenv("AWS_REGION_NAME", "us-east-1")
+        self.ecs_cluster = (ecs_cluster if ecs_cluster is not None else os.getenv("ECS_CLUSTER_NAME", "")).strip()
+        self.region_name = (region_name or os.getenv("AWS_REGION_NAME") or "us-east-1").strip()
+        self.remediation_lambda_arn = (
+            remediation_lambda_arn
+            if remediation_lambda_arn is not None
+            else os.getenv("REMEDIATION_LAMBDA_ARN", "")
+        ).strip()
         self._client_factory = client_factory
         self.execution_log: List[RemediationResult] = []
 
-    def _ecs_client(self) -> Any:
+    def _lambda_client(self) -> Any:
         if self._client_factory is not None:
-            return self._client_factory("ecs")
-        return boto3.client(
-            service_name="ecs",
-            region_name=self.region_name,
-            aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-            aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-            config=Config(retries={"max_attempts": 3, "mode": "adaptive"}),
-        )
+            return self._client_factory("lambda")
+        kwargs: Dict[str, Any] = {
+            "service_name": "lambda",
+            "region_name": self.region_name,
+            "config": Config(retries={"max_attempts": 3, "mode": "adaptive"}),
+        }
+        ak = os.getenv("AWS_ACCESS_KEY_ID")
+        sk = os.getenv("AWS_SECRET_ACCESS_KEY")
+        if ak and sk:
+            kwargs["aws_access_key_id"] = ak
+            kwargs["aws_secret_access_key"] = sk
+        return boto3.client(**kwargs)
 
     def execute(
         self,
@@ -238,7 +264,7 @@ class RemediationExecutor:
             self.execution_log.append(result)
             return result
 
-        result = self._execute_aws(norm_action, norm_target, approval_token, params)
+        result = self._execute_lambda(norm_action, norm_target, approval_token, params)
         self.execution_log.append(result)
         return result
 
@@ -262,7 +288,7 @@ class RemediationExecutor:
             mode="mock",
             status="REMEDIATION_EXECUTED",
             details={
-                "cluster": self.ecs_cluster,
+                "cluster": self.ecs_cluster or "mock-cluster",
                 "approved_by": token.approver,
                 "token_id": token.token_id,
                 "summary": action_summary,
@@ -270,63 +296,71 @@ class RemediationExecutor:
             },
         )
 
-    def _execute_aws(
+    def _execute_lambda(
         self,
         action: str,
         target_service: str,
         token: ApprovalToken,
         params: Dict[str, Any],
     ) -> RemediationResult:
-        ecs = self._ecs_client()
-        try:
-            if action == "RESTART":
-                resp = ecs.update_service(
-                    cluster=self.ecs_cluster,
-                    service=target_service,
-                    forceNewDeployment=True,
-                )
-            elif action == "ROLLBACK":
-                task_def = params.get("previous_task_definition")
-                if not task_def:
-                    raise PolicyViolationError("ROLLBACK requires 'previous_task_definition' in live mode.")
-                resp = ecs.update_service(
-                    cluster=self.ecs_cluster,
-                    service=target_service,
-                    taskDefinition=str(task_def),
-                )
-            elif action == "SCALE_UP":
-                desired_count = int(params.get("desired_count", 2))
-                resp = ecs.update_service(
-                    cluster=self.ecs_cluster,
-                    service=target_service,
-                    desiredCount=desired_count,
-                )
-            else:
-                raise PolicyViolationError(f"Unsupported live mutating action '{action}'.")
-
-            svc = resp.get("service", {})
-            return RemediationResult(
-                executed=True,
-                mutated=True,
-                action=action,
-                target_service=target_service,
-                mode="aws",
-                status="REMEDIATION_EXECUTED",
-                details={
-                    "cluster": self.ecs_cluster,
-                    "approved_by": token.approver,
-                    "token_id": token.token_id,
-                    "service_arn": svc.get("serviceArn"),
-                    "task_definition": svc.get("taskDefinition"),
-                },
+        if not self.remediation_lambda_arn:
+            raise RemediationBlockedError(
+                "REMEDIATION_LAMBDA_ARN is required for live remediation; direct ECS mutation is disabled."
             )
-        except (ClientError, BotoCoreError) as exc:
+
+        resolved_cluster = str(params.get("cluster") or self.ecs_cluster).strip()
+        if not resolved_cluster:
+            raise RemediationBlockedError(
+                "ECS cluster must be provided via ECS_CLUSTER_NAME or parameters['cluster'] for live remediation."
+            )
+
+        payload = {
+            "action": action,
+            "cluster": resolved_cluster,
+            "target_service": target_service,
+            "approval_token": token.model_dump(),
+            "parameters": params,
+        }
+
+        lam = self._lambda_client()
+        try:
+            resp = lam.invoke(
+                FunctionName=self.remediation_lambda_arn,
+                InvocationType="RequestResponse",
+                Payload=json.dumps(payload).encode("utf-8"),
+            )
+            raw_payload = resp.get("Payload")
+            body_bytes = raw_payload.read() if hasattr(raw_payload, "read") else (raw_payload or b"{}")
+            body = json.loads(body_bytes.decode("utf-8") if isinstance(body_bytes, (bytes, bytearray)) else str(body_bytes))
+
+            if resp.get("FunctionError"):
+                return RemediationResult(
+                    executed=False,
+                    mutated=False,
+                    action=action,
+                    target_service=target_service,
+                    mode="lambda",
+                    status="LAMBDA_EXECUTION_ERROR",
+                    details={"error": body.get("errorMessage", str(body))},
+                )
+
+            return RemediationResult(
+                executed=bool(body.get("executed", False)),
+                mutated=bool(body.get("mutated", False)),
+                action=str(body.get("action", action)),
+                target_service=str(body.get("target_service", target_service)),
+                mode="lambda",
+                status=str(body.get("status", "UNKNOWN")),
+                details=dict(body.get("details") or {}),
+                timestamp=str(body.get("timestamp") or datetime.now(timezone.utc).isoformat()),
+            )
+        except (ClientError, BotoCoreError, json.JSONDecodeError) as exc:
             return RemediationResult(
                 executed=False,
                 mutated=False,
                 action=action,
                 target_service=target_service,
-                mode="aws",
-                status="AWS_REMEDIATION_FAILED",
+                mode="lambda",
+                status="LAMBDA_INVOKE_FAILED",
                 details={"error": str(exc)},
             )

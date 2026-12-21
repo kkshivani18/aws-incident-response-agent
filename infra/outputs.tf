@@ -23,3 +23,18 @@ output "remediation_gated_role_arn" {
   value       = aws_iam_role.agent_remediation_gated.arn
 }
 
+output "ecs_task_execution_role_arn" {
+  description = "Dedicated ECS task execution IAM role ARN (ECR pull, logs push, secret injection)"
+  value       = aws_iam_role.ecs_task_execution.arn
+}
+
+output "remediation_lambda_arn" {
+  description = "ARN of the approval-gated, tag-scoped remediation Lambda function"
+  value       = aws_lambda_function.remediation.arn
+}
+
+output "remediation_lambda_name" {
+  description = "Name of the approval-gated, tag-scoped remediation Lambda function"
+  value       = aws_lambda_function.remediation.function_name
+}
+

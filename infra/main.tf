@@ -9,6 +9,10 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.5"
     }
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.4"
+    }
   }
 }
 
@@ -24,13 +28,13 @@ resource "random_string" "suffix" {
 }
 
 locals {
-  bucket_name = var.bucket_name
+  bucket_name = var.bucket_name != "" ? var.bucket_name : "aira-sre-runbooks-${data.aws_caller_identity.current.account_id}-${var.aws_region}"
 }
 
 # S3 Bucket for Operational Runbooks & Embeddings Cache
 resource "aws_s3_bucket" "runbooks" {
   bucket        = local.bucket_name
-  force_destroy = true # Allows clean `terraform destroy` during development
+  force_destroy = true
 
   tags = {
     Project     = "aws-incident-response-agent"

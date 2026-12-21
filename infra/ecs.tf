@@ -97,7 +97,7 @@ resource "aws_ecs_task_definition" "aira_agent" {
   network_mode             = "awsvpc"
   cpu                      = "256"
   memory                   = "512"
-  execution_role_arn       = aws_iam_role.agent_triage_readonly.arn
+  execution_role_arn       = aws_iam_role.ecs_task_execution.arn
   task_role_arn            = aws_iam_role.agent_triage_readonly.arn
 
   container_definitions = jsonencode([
@@ -113,7 +113,13 @@ resource "aws_ecs_task_definition" "aira_agent" {
       ]
       environment = [
         { name = "AWS_REGION_NAME", value = var.aws_region },
-        { name = "AIRA_MOCK_AWS", value = "false" }
+        { name = "AIRA_MOCK_AWS", value = "false" },
+        { name = "ECS_CLUSTER_NAME", value = var.target_cluster_name },
+        { name = "REMEDIATION_LAMBDA_ARN", value = aws_lambda_function.remediation.arn },
+        { name = "AIRA_APPROVED_SERVICES", value = join(",", var.approved_services) },
+        { name = "AIRA_ALLOW_ALL_TAGGED_SERVICES", value = length(var.approved_services) == 0 ? "true" : "false" },
+        { name = "AIRA_MANAGED_TAG_KEY", value = var.managed_tag_key },
+        { name = "AIRA_MANAGED_TAG_VALUE", value = var.managed_tag_value }
       ]
       secrets = [
         {

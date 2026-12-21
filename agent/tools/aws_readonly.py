@@ -111,7 +111,7 @@ class AWSReadOnlyTools:
 
         self.mock_mode = mock_mode
         self.region_name = region_name or os.getenv("AWS_REGION_NAME", "us-east-1")
-        self.ecs_cluster = ecs_cluster or os.getenv("ECS_CLUSTER_NAME", "aira-prod-cluster")
+        self.ecs_cluster = (ecs_cluster if ecs_cluster is not None else os.getenv("ECS_CLUSTER_NAME", "")).strip()
         self._mock_logs = mock_logs if mock_logs is not None else dict(_DEFAULT_MOCK_LOGS)
         self._mock_metrics = mock_metrics if mock_metrics is not None else dict(_DEFAULT_MOCK_METRICS)
         self._mock_deploys = mock_deploys if mock_deploys is not None else dict(_DEFAULT_MOCK_DEPLOYS)

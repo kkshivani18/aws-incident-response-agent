@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import os
 from typing import Any, Dict, Optional
-
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-
 from agent.graph import AgentState, IncidentResponseGraph
 from agent.tools.aws_readonly import AWSReadOnlyTools
 from agent.tools.remediation import RemediationExecutor
@@ -22,11 +20,19 @@ app = FastAPI(
 _INCIDENT_STORE: Dict[str, AgentState] = {}
 
 
-def _build_graph() -> IncidentResponseGraph:
+def _build_graph(ecs_cluster: Optional[str] = None) -> IncidentResponseGraph:
     mock_mode = os.getenv("AIRA_MOCK_AWS", "false").lower() == "true"
+    resolved_cluster = (ecs_cluster if ecs_cluster is not None else os.getenv("ECS_CLUSTER_NAME", "")).strip()
     return IncidentResponseGraph(
-        readonly_tools=AWSReadOnlyTools(mock_mode=mock_mode),
-        remediation_executor=RemediationExecutor(mock_mode=mock_mode),
+        readonly_tools=AWSReadOnlyTools(
+            mock_mode=mock_mode,
+            ecs_cluster=resolved_cluster,
+        ),
+        remediation_executor=RemediationExecutor(
+            mock_mode=mock_mode,
+            ecs_cluster=resolved_cluster,
+            remediation_lambda_arn=os.getenv("REMEDIATION_LAMBDA_ARN", ""),
+        ),
     )
 
 
@@ -35,12 +41,14 @@ class TriageRequest(BaseModel):
     logs: str = ""
     deploy_history: Optional[str] = None
     severity: Optional[str] = None
+    cluster: Optional[str] = None
 
 
 class ApprovalRequest(BaseModel):
     approved: bool
     approver: str = Field(..., min_length=1)
     reason: Optional[str] = None
+    cluster: Optional[str] = None
 
 
 def _serialize_state(state: AgentState) -> Dict[str, Any]:
@@ -67,7 +75,7 @@ def health() -> Dict[str, str]:
 @app.post("/triage")
 def triage_incident(req: TriageRequest) -> Dict[str, Any]:
     """Run bounded incident triage, pauses at AWAITING_APPROVAL for mutating actions."""
-    graph = _build_graph()
+    graph = _build_graph(ecs_cluster=req.cluster)
     state = graph.run(
         alert_name=req.alert_name,
         logs=req.logs,
@@ -98,7 +106,7 @@ def approve_incident(incident_id: str, req: ApprovalRequest) -> Dict[str, Any]:
             status_code=409,
             detail=f"Incident '{incident_id}' is in status '{state.status}', not AWAITING_APPROVAL",
         )
-    graph = _build_graph()
+    graph = _build_graph(ecs_cluster=req.cluster)
     updated = graph.approve(
         state,
         approved=req.approved,
