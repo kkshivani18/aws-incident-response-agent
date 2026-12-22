@@ -87,6 +87,16 @@ resource "aws_iam_policy" "agent_triage_readonly" {
         ]
       },
       {
+        Sid    = "IncidentStateDynamoDB"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+          "dynamodb:UpdateItem"
+        ]
+        Resource = aws_dynamodb_table.incidents.arn
+      },
+      {
         Sid    = "ExplicitDenyMutatingAndIAMActions"
         Effect = "Deny"
         Action = [
