@@ -72,3 +72,44 @@ def test_victim_service_health_and_5xx_fault_toggle() -> None:
     assert client.get("/health").status_code == 500
     assert client.post("/fault/5xx?enabled=false").status_code == 200
     assert client.get("/health").status_code == 200
+
+
+def test_agent_api_key_auth_and_request_id(monkeypatch) -> None:
+    monkeypatch.setenv("AIRA_MOCK_AWS", "true")
+    monkeypatch.setenv("AIRA_ALLOW_ALL_TAGGED_SERVICES", "true")
+    monkeypatch.setenv("AIRA_API_KEY", "secret-token-xyz")
+    client = TestClient(agent_app)
+
+    # /health stays unauthenticated and returns X-Request-ID
+    health_resp = client.get("/health")
+    assert health_resp.status_code == 200
+    assert "x-request-id" in health_resp.headers
+
+    # Missing or wrong key is rejected with 401
+    unauth = client.post("/triage", json={"alert_name": "HighCPU"})
+    assert unauth.status_code == 401
+    wrong = client.post("/triage", json={"alert_name": "HighCPU"}, headers={"X-API-Key": "wrong"})
+    assert wrong.status_code == 401
+
+    # Valid key succeeds
+    with patch("agent.graph.run_triage_flow", return_value={"report": _mock_triage_report("INVESTIGATE")}):
+        ok = client.post(
+            "/triage",
+            json={"alert_name": "HighCPU", "logs": "cpu high"},
+            headers={"X-API-Key": "secret-token-xyz"},
+        )
+    assert ok.status_code == 200
+    assert "x-request-id" in ok.headers
+
+    # Live mode without AIRA_API_KEY fails closed with 503
+    monkeypatch.setenv("AIRA_MOCK_AWS", "false")
+    monkeypatch.delenv("AIRA_API_KEY", raising=False)
+    closed = client.post("/triage", json={"alert_name": "HighCPU"})
+    assert closed.status_code == 503
+
+
+def test_ecs_tf_restricts_ingress_and_injects_api_key_secret() -> None:
+    ecs_tf = (PROJECT_ROOT / "infra" / "ecs.tf").read_text(encoding="utf-8")
+    assert 'cidr_blocks = ["0.0.0.0/0"]' not in ecs_tf.split("egress")[0]
+    assert 'name      = "AIRA_API_KEY"' in ecs_tf
+    assert (PROJECT_ROOT / "infra" / "observability.tf").exists()

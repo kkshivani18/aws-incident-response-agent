@@ -38,3 +38,38 @@ output "remediation_lambda_name" {
   value       = aws_lambda_function.remediation.function_name
 }
 
+output "incidents_table_name" {
+  description = "DynamoDB table name for persistent AIRA incident state and audit trail"
+  value       = aws_dynamodb_table.incidents.name
+}
+
+output "incidents_table_arn" {
+  description = "DynamoDB table ARN for persistent AIRA incident state and audit trail"
+  value       = aws_dynamodb_table.incidents.arn
+}
+
+output "alarm_ingest_lambda_arn" {
+  description = "ARN of the EventBridge CloudWatch Alarm ingest Lambda function"
+  value       = aws_lambda_function.alarm_ingest.arn
+}
+
+output "alarm_ingest_lambda_name" {
+  description = "Name of the EventBridge CloudWatch Alarm ingest Lambda function"
+  value       = aws_lambda_function.alarm_ingest.function_name
+}
+
+output "alarm_event_rule_arn" {
+  description = "ARN of the EventBridge rule forwarding CloudWatch ALARM transitions to AIRA"
+  value       = aws_cloudwatch_event_rule.cloudwatch_alarm.arn
+}
+
+output "alarm_event_rule_name" {
+  description = "Name of the EventBridge rule forwarding CloudWatch ALARM transitions to AIRA"
+  value       = aws_cloudwatch_event_rule.cloudwatch_alarm.name
+}
+
+output "runtime_secret_arn" {
+  description = "ARN of the Secrets Manager secret holding AIRA runtime config and API key"
+  value       = aws_secretsmanager_secret.aira_runtime.arn
+}
+

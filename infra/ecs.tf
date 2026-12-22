@@ -65,15 +65,15 @@ resource "aws_ecs_cluster_capacity_providers" "aira" {
 
 resource "aws_security_group" "aira_agent" {
   name        = "aira-agent-sg-${var.environment}"
-  description = "Allow inbound HTTP to AIRA FastAPI service and outbound HTTPS for AWS APIs."
+  description = "Allow restricted inbound HTTP to AIRA FastAPI service and outbound HTTPS for AWS APIs."
   vpc_id      = data.aws_vpc.default.id
 
   ingress {
-    description = "AIRA FastAPI port"
+    description = "AIRA FastAPI port (restricted CIDRs; defaults to VPC CIDR)"
     from_port   = 8000
     to_port     = 8000
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = length(var.allowed_ingress_cidrs) > 0 ? var.allowed_ingress_cidrs : [data.aws_vpc.default.cidr_block]
   }
 
   egress {
@@ -119,12 +119,18 @@ resource "aws_ecs_task_definition" "aira_agent" {
         { name = "AIRA_APPROVED_SERVICES", value = join(",", var.approved_services) },
         { name = "AIRA_ALLOW_ALL_TAGGED_SERVICES", value = length(var.approved_services) == 0 ? "true" : "false" },
         { name = "AIRA_MANAGED_TAG_KEY", value = var.managed_tag_key },
-        { name = "AIRA_MANAGED_TAG_VALUE", value = var.managed_tag_value }
+        { name = "AIRA_MANAGED_TAG_VALUE", value = var.managed_tag_value },
+        { name = "INCIDENTS_TABLE_NAME", value = aws_dynamodb_table.incidents.name },
+        { name = "INCIDENT_TTL_DAYS", value = tostring(var.incident_ttl_days) }
       ]
       secrets = [
         {
           name      = "S3_RUNBOOKS_BUCKET"
           valueFrom = "${aws_secretsmanager_secret.aira_runtime.arn}:S3_RUNBOOKS_BUCKET::"
+        },
+        {
+          name      = "AIRA_API_KEY"
+          valueFrom = "${aws_secretsmanager_secret.aira_runtime.arn}:AIRA_API_KEY::"
         }
       ]
       healthCheck = {
